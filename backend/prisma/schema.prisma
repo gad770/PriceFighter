@@ -1,0 +1,814 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== Users ====================
+
+enum UserRole {
+  GUEST
+  REGISTERED
+  VERIFIER
+  MODERATOR
+  ADMIN
+}
+
+model User {
+  id            String     @id @default(uuid())
+  phone         String?    @unique
+  email         String?    @unique
+  displayName   String?
+  reputation    Int        @default(0)
+  role          UserRole   @default(REGISTERED)
+  deviceId      String?
+  isBanned      Boolean    @default(false)
+  isSuspended   Boolean    @default(false)
+  suspendedUntil DateTime?
+  createdAt     DateTime   @default(now())
+  lastActive    DateTime?  @default(now())
+
+  prices        Price[]
+  verifications Verification[]
+  chains        Chain[]
+  chainImages   ChainImage[]
+  productLists  ProductList[]
+  listVotes     ListVote[]
+  auditLogs     AuditLog[]  @relation("AdminActions")
+  notifications Notification[]
+  otpCodes      OtpCode[]
+  deals         Deal[]
+  dealReports   DealReport[]
+  comparisonBaskets ComparisonBasket[]
+  productRequests     ProductRequest[]
+  requestContributions RequestContribution[]
+
+  @@map("users")
+}
+
+model Device {
+  id                 String   @id @default(uuid())
+  deviceFingerprint  String   @unique
+  isBanned           Boolean  @default(false)
+  bannedReason       String?
+  bannedAt           DateTime?
+  bannedBy           String?
+  appealStatus       String   @default("none")
+  createdAt          DateTime @default(now())
+
+  @@map("devices")
+}
+
+model OtpCode {
+  id        String   @id @default(uuid())
+  phone     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id])
+  userId    String?
+
+  @@index([phone, code])
+  @@map("otp_codes")
+}
+
+// ==================== Chains ====================
+
+enum ChainCategory {
+  FOOD
+  ELECTRONICS
+  GENERAL
+  PHARMACY
+  OTHER
+}
+
+model Chain {
+  id          String       @id @default(uuid())
+  name        String
+  description String?
+  category    ChainCategory @default(FOOD)
+  logoUrl     String?
+  address     String?
+  lat         Float?
+  lng         Float?
+  isOfficial  Boolean      @default(false)
+  isVerified  Boolean      @default(false)
+  verifiedCount Int       @default(0)
+  createdBy   String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime?    @updatedAt
+
+  user        User         @relation(fields: [createdBy], references: [id])
+  images      ChainImage[]
+  prices      Price[]
+  rankings    Ranking[]
+  branches    ChainBranch[]
+  priceHistory PriceHistory[]
+
+  @@map("chains")
+}
+
+model ChainImage {
+  id         String   @id @default(uuid())
+  chainId    String
+  imageUrl   String
+  uploadedBy String
+  isVerified Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  chain      Chain    @relation(fields: [chainId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [uploadedBy], references: [id])
+
+  @@map("chain_images")
+}
+
+// ==================== Products ====================
+
+model Product {
+  id           String   @id @default(uuid())
+  barcode      String?  @unique
+  name         String
+  category     String
+  unitSize     String?
+  brand        String?
+  manufacturer String?
+  defaultImage String?
+  imageUrl     String?
+  createdAt    DateTime @default(now())
+
+  prices       Price[]
+  listItems    ProductListItem[]
+  priceHistory PriceHistory[]
+
+  @@map("products")
+}
+
+// ==================== Prices ====================
+
+enum SaleType {
+  PERCENTAGE
+  FIXED
+  ONE_PLUS_ONE
+  BULK
+  CLUB
+  OTHER
+}
+
+enum PriceStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+model Price {
+  id            String      @id @default(uuid())
+  productId     String
+  chainId       String
+  regularPrice  Float
+  salePrice     Float?
+  saleType      SaleType?
+  saleEndDate   DateTime?
+  imageUrl      String?
+  storeLat      Float?
+  storeLng      Float?
+  uploadedBy    String
+  deviceId      String?
+  status        PriceStatus @default(PENDING)
+  verifications Int         @default(0)
+  rejections    Int         @default(0)
+  createdAt     DateTime    @default(now())
+  verifiedAt    DateTime?
+  expiresAt     DateTime?
+
+  product       Product      @relation(fields: [productId], references: [id])
+  chain         Chain        @relation(fields: [chainId], references: [id])
+  user          User         @relation(fields: [uploadedBy], references: [id])
+  verifications_rel Verification[]
+
+  @@index([chainId, status])
+  @@index([productId, status])
+  @@index([status, createdAt])
+  @@map("prices")
+}
+
+enum VerificationDecision {
+  APPROVED
+  REJECTED
+  UNSURE
+}
+
+model Verification {
+  id        String              @id @default(uuid())
+  priceId   String
+  verifiedBy String
+  decision  VerificationDecision
+  comment   String?
+  createdAt DateTime            @default(now())
+
+  price     Price               @relation(fields: [priceId], references: [id], onDelete: Cascade)
+  user      User                @relation(fields: [verifiedBy], references: [id])
+
+  @@unique([priceId, verifiedBy])
+  @@map("verifications")
+}
+
+// ==================== Product Lists ====================
+
+enum ListType {
+  PUBLIC
+  OFFICIAL
+  PERSONAL
+}
+
+model ProductList {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  type        ListType @default(PUBLIC)
+  createdBy   String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  user        User             @relation(fields: [createdBy], references: [id])
+  items       ProductListItem[]
+  votes       ListVote[]
+
+  @@map("product_lists")
+}
+
+model ProductListItem {
+  id         String   @id @default(uuid())
+  listId     String
+  productId  String
+  votes      Int      @default(0)
+  addedAt    DateTime @default(now())
+
+  list       ProductList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  product    Product     @relation(fields: [productId], references: [id])
+
+  @@map("product_list_items")
+}
+
+model ListVote {
+  id         String   @id @default(uuid())
+  listId     String
+  productId  String
+  votedBy    String
+  createdAt  DateTime @default(now())
+
+  list       ProductList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [votedBy], references: [id])
+
+  @@unique([listId, productId, votedBy])
+  @@map("list_votes")
+}
+
+// ==================== Rankings ====================
+
+enum RankingPeriod {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+}
+
+model Ranking {
+  id           String        @id @default(uuid())
+  period       RankingPeriod
+  periodStart  DateTime
+  periodEnd    DateTime
+  chainId      String
+  rank         Int
+  score        Float
+  category     String        @default("general")
+  createdAt    DateTime      @default(now())
+
+  chain        Chain         @relation(fields: [chainId], references: [id])
+
+  @@index([period, periodStart, category])
+  @@map("rankings")
+}
+
+// ==================== Admin ====================
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  adminId     String
+  action      String
+  targetType  String
+  targetId    String?
+  details     Json?
+  createdAt   DateTime @default(now())
+
+  admin       User     @relation("AdminActions", fields: [adminId], references: [id])
+
+  @@map("audit_log")
+}
+
+// ==================== Notifications ====================
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  data      Json?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+// ==================== Businesses ====================
+
+model Business {
+  id            String   @id @default(uuid())
+  name          String
+  address       String?
+  lat           Float?
+  lng           Float?
+  phone         String?
+  website       String?
+  openingHours  Json?
+  googlePlaceId String?
+  category      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime? @updatedAt
+
+  deals         Deal[]
+
+  @@index([name])
+  @@index([lat, lng])
+  @@map("businesses")
+}
+
+// ==================== Deals / Promotions ====================
+
+enum DealType {
+  SALE
+  CLEARANCE
+  ONE_PLUS_ONE
+  BULK_DISCOUNT
+  CLUB_PRICE
+  FLASH_SALE
+  SEASONAL
+  CLEARANCE_SHELF
+  OTHER
+}
+
+enum DealStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  MERGED
+  REJECTED
+}
+
+enum DealSource {
+  USER
+  FACEBOOK
+  WHATSAPP
+  WEB
+}
+
+model Deal {
+  id              String      @id @default(uuid())
+  title           String
+  description     String?
+  dealType        DealType    @default(SALE)
+  category        String      @default("general")
+
+  // Business info
+  businessId      String?
+  businessName    String
+  businessAddress String?
+  businessLat     Float?
+  businessLng     Float?
+  businessPhone   String?
+  businessWebsite String?
+  openingHours    Json?
+
+  // Product info
+  barcode         String?
+  productName     String?
+  productBrand    String?
+  productUnit     String?
+
+  // Pricing (optional)
+  regularPrice    Float?
+  salePrice       Float?
+  discountPercent Int?
+
+  // Dates
+  startDate       DateTime?
+  endDate         DateTime?
+  expiresAt       DateTime?
+
+  // Deduplication
+  reportCount     Int         @default(1)
+  mergedIntoId    String?
+
+  // Source
+  source          DealSource  @default(USER)
+  sourceUrl       String?
+  sourceText      String?
+
+  // Moderation
+  status          DealStatus  @default(PENDING)
+  isVerified      Boolean     @default(false)
+  isHot           Boolean     @default(false)
+
+  // Metadata
+  viewCount       Int         @default(0)
+  likeCount       Int         @default(0)
+  commentCount    Int         @default(0)
+
+  uploadedBy      String
+  deviceId        String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime?   @updatedAt
+
+  user            User        @relation(fields: [uploadedBy], references: [id])
+  business        Business?   @relation(fields: [businessId], references: [id])
+  photos          DealPhoto[]
+  reports         DealReport[]
+  mergedInto      Deal?       @relation("DealMerges", fields: [mergedIntoId], references: [id])
+  mergedDeals     Deal[]      @relation("DealMerges")
+
+  // Chain portal
+  chainAccountId  String?
+  isOfficialDeal  Boolean     @default(false)
+
+  // Relations
+  chainAccount    ChainAccount? @relation(fields: [chainAccountId], references: [id])
+  facebookPost    FacebookPost?
+
+  @@index([status, createdAt])
+  @@index([businessName])
+  @@index([category, status])
+  @@index([source])
+  @@index([businessLat, businessLng])
+  @@index([barcode])
+  @@index([chainAccountId])
+  @@map("deals")
+}
+
+model DealPhoto {
+  id          String   @id @default(uuid())
+  dealId      String
+  imageUrl    String
+  caption     String?
+  uploadedBy  String
+  createdAt   DateTime @default(now())
+
+  deal        Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@map("deal_photos")
+}
+
+model DealReport {
+  id          String   @id @default(uuid())
+  dealId      String
+  userId      String
+  comment     String?
+  createdAt   DateTime @default(now())
+
+  deal        Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([dealId, userId])
+  @@map("deal_reports")
+}
+
+// ==================== Facebook Sources ====================
+
+model FacebookSource {
+  id            String    @id @default(uuid())
+  groupName     String
+  groupUrl      String
+  groupId       String?
+  isActive      Boolean   @default(true)
+  lastScrapedAt DateTime?
+  scrapeInterval Int      @default(30) // minutes
+  createdAt     DateTime  @default(now())
+
+  posts         FacebookPost[]
+
+  @@map("facebook_sources")
+}
+
+model FacebookPost {
+  id            String    @id @default(uuid())
+  sourceId      String
+  postId        String    @unique
+  postUrl       String?
+  authorName    String?
+  content       String
+  imageUrl      String?
+  postedAt      DateTime
+  scrapedAt     DateTime @default(now())
+  dealId        String?   @unique // if converted to a Deal
+
+  source        FacebookSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  deal          Deal?     @relation(fields: [dealId], references: [id])
+
+  @@index([sourceId, scrapedAt])
+  @@map("facebook_posts")
+}
+
+// ==================== Chain Accounts (Business Portal) ====================
+
+enum ChainAccountStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  TERMINATED
+}
+
+model ChainAccount {
+  id              String             @id @default(uuid())
+  chainName       String
+  chainLogoUrl    String?
+  chainWebsite    String?
+  contactName     String
+  contactPhone    String
+  contactEmail    String?
+  apiKey          String             @unique @default(uuid())
+  status          ChainAccountStatus @default(PENDING)
+  isVerified      Boolean            @default(false)
+  verifiedAt      DateTime?
+  verifiedBy      String?
+
+  // API integration config
+  apiBaseUrl      String?
+  apiKeyExternal  String?
+  syncEnabled     Boolean            @default(false)
+  syncInterval    Int                @default(60) // minutes
+  lastSyncAt      DateTime?
+
+  // Stats
+  dealsPublished  Int                @default(0)
+  dealsActive     Int                @default(0)
+
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime?          @updatedAt
+
+  deals           Deal[]
+  onlinePrices    OnlinePrice[]
+
+  @@index([status])
+  @@map("chain_accounts")
+}
+
+// ==================== Online Price Comparison ====================
+
+model OnlinePrice {
+  id            String       @id @default(uuid())
+  chainAccountId String
+  barcode       String
+  productName   String
+  productCategory String?
+  productBrand  String?
+  productUnit   String?
+  regularPrice  Float
+  salePrice     Float?
+  saleType      String?
+  saleEndDate   DateTime?
+  productUrl    String?
+  imageUrl      String?
+  inStock       Boolean      @default(true)
+  scrapedAt     DateTime     @default(now())
+
+  chainAccount  ChainAccount @relation(fields: [chainAccountId], references: [id], onDelete: Cascade)
+
+  @@index([chainAccountId, barcode])
+  @@index([barcode])
+  @@index([chainAccountId, scrapedAt])
+  @@map("online_prices")
+}
+
+// ==================== Price Comparison Basket ====================
+
+model ComparisonBasket {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  type        ListType @default(PUBLIC)
+  createdBy   String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [createdBy], references: [id])
+  items       ComparisonBasketItem[]
+
+  @@map("comparison_baskets")
+}
+
+model ComparisonBasketItem {
+  id          String   @id @default(uuid())
+  basketId    String
+  barcode     String
+  productName String
+  quantity    Int      @default(1)
+
+  basket      ComparisonBasket @relation(fields: [basketId], references: [id], onDelete: Cascade)
+
+  @@index([basketId, barcode])
+  @@map("comparison_basket_items")
+}
+
+// ==================== Community Request System ====================
+
+enum RequestStatus {
+  OPEN
+  PARTIALLY_FULFILLED
+  FULFILLED
+  EXPIRED
+  CANCELLED
+}
+
+enum RequestItemType {
+  SINGLE_PRODUCT
+  PRODUCT_LIST
+  PRICE_CHECK
+}
+
+model ProductRequest {
+  id            String        @id @default(uuid())
+  requestedBy   String
+  itemType      RequestItemType @default(SINGLE_PRODUCT)
+  status        RequestStatus @default(OPEN)
+
+  // What the user is looking for
+  title         String
+  description   String?
+  barcode       String?
+  productName   String?
+  productBrand  String?
+  productCategory String?
+  listId        String?       // if requesting prices for an existing ProductList
+
+  // Location context
+  lat           Float?
+  lng           Float?
+  city          String?
+  radius        Int           @default(10) // km
+
+  // Pricing expectation (optional)
+  targetPrice   Float?
+
+  // Stats
+  viewCount     Int           @default(0)
+  contributionCount Int       @default(0)
+  thankYouCount Int           @default(0)
+  starRating    Float         @default(0) // average stars from requester
+
+  // Timestamps
+  expiresAt     DateTime?     // auto-expire after 7 days if not fulfilled
+  fulfilledAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime?     @updatedAt
+
+  user          User          @relation(fields: [requestedBy], references: [id])
+  contributions RequestContribution[]
+
+  @@index([status, createdAt])
+  @@index([requestedBy])
+  @@index([barcode])
+  @@index([productCategory, status])
+  @@map("product_requests")
+}
+
+model RequestContribution {
+  id            String    @id @default(uuid())
+  requestId     String
+  contributedBy String
+
+  // What the contributor found
+  chainId       String?
+  chainName     String
+  businessName  String?
+  businessLat   Float?
+  businessLng   Float?
+  barcode       String?
+  productName   String?
+  regularPrice  Float?
+  salePrice     Float?
+  saleType      String?
+  saleEndDate   DateTime?
+  productUrl    String?
+  imageUrl      String?
+  notes         String?
+
+  // Thank you & stars from requester
+  isThanked     Boolean   @default(false)
+  stars         Int?      // 1-5 stars given by requester
+  thankedAt     DateTime?
+
+  // Verification from other users
+  confirmCount  Int       @default(0)
+  confirmedBy   Json?     // array of user IDs who confirmed
+
+  createdAt     DateTime  @default(now())
+
+  request       ProductRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  contributor   User      @relation(fields: [contributedBy], references: [id])
+
+  @@index([requestId, createdAt])
+  @@index([contributedBy])
+  @@unique([requestId, contributedBy]) // one contribution per user per request
+  @@map("request_contributions")
+}
+
+// ==================== Chain Branches (Scraper) ====================
+
+model ChainBranch {
+  id            String   @id @default(uuid())
+  chainId       String
+  branchName    String
+  branchCode    String?  // store ID from transparency portal
+  address       String?
+  city          String?
+  lat           Float?
+  lng           Float?
+  isActive      Boolean  @default(true)
+  lastScrapedAt DateTime?
+
+  chain         Chain    @relation(fields: [chainId], references: [id])
+
+  @@unique([chainId, branchCode])
+  @@index([chainId])
+  @@map("chain_branches")
+}
+
+// ==================== Scraper Jobs ====================
+
+enum ScraperStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model ScraperJob {
+  id            String        @id @default(uuid())
+  chainId       String?
+  branchId      String?
+  fileType      String        // PriceFull, PromosFull, Stores
+  status        ScraperStatus @default(PENDING)
+  filesFound    Int           @default(0)
+  productsAdded Int           @default(0)
+  pricesUpdated Int           @default(0)
+  error         String?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime      @default(now())
+
+  @@index([status, createdAt])
+  @@index([chainId])
+  @@map("scraper_jobs")
+}
+
+// ==================== Scraper Priority ====================
+
+model ScraperPriority {
+  id        String   @id @default(uuid())
+  userId    String
+  chainKey  String
+  priority  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime? @updatedAt
+
+  @@unique([userId, chainKey])
+  @@map("scraper_priorities")
+}
+
+// ==================== Product Price History ====================
+
+model PriceHistory {
+  id            String   @id @default(uuid())
+  productId     String
+  chainId       String
+  branchId      String?
+  regularPrice  Float
+  salePrice     Float?
+  saleType      String?
+  saleEndDate   DateTime?
+  recordedAt    DateTime @default(now())
+
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  chain         Chain    @relation(fields: [chainId], references: [id])
+
+  @@index([productId, chainId, recordedAt])
+  @@index([chainId, recordedAt])
+  @@map("price_history")
+}

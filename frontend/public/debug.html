@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html>
+<head><title>PF Debug</title></head>
+<body style="margin:0;padding:0">
+<iframe src="http://localhost:8081" style="width:100%;height:90%;border:1px solid red"></iframe>
+<div id="log" style="padding:10px;font-family:monospace;font-size:12px;background:#eee"></div>
+<script>
+var log = document.getElementById('log');
+log.innerHTML = '<p>iframe loaded</p>';
+window.onerror = function(m,u,l,c,e) {
+  log.innerHTML += '<p style="color:red">' + m + '</p>';
+};
+</script>
+</body>
+</html>

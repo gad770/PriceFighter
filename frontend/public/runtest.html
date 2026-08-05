@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>PF Run Test</title>
+<style>
+html, body { height: 100%; margin: 0; }
+#root { display: flex; height: 100%; flex: 1; }
+#dbg { position: fixed; bottom: 0; left: 0; right: 0; max-height: 50%; overflow: auto; padding: 10px; font-family: monospace; font-size: 12px; background: #fff; border-top: 2px solid red; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="dbg"><b>Debug log:</b><br></div>
+<script>
+var dbg = document.getElementById('dbg');
+function log(msg) { dbg.innerHTML += msg + '<br>'; }
+window.onerror = function(msg, url, line, col, err) {
+  log('<span style="color:red">ERROR: ' + msg + ' at ' + line + ':' + col + '</span>');
+  if (err && err.stack) log('<pre style="color:red">' + err.stack + '</pre>');
+  return false;
+};
+window.addEventListener('unhandledrejection', function(event) {
+  log('<span style="color:blue">REJECTION: ' + (event.reason && event.reason.message || String(event.reason)) + '</span>');
+});
+log('Loading bundle...');
+</script>
+<script src="/src/App.bundle?platform=web&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.routerRoot=app"></script>
+<script>
+log('Bundle script tag processed');
+</script>
+</body>
+</html>

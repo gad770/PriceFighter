@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "PriceFighter",
+    "slug": "pricefighter",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "jsEngine": "jsc",
+    "splash": {
+      "backgroundColor": "#2563EB"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.pricefighter",
+      "infoPlist": {
+        "NSCameraUsageDescription": "אנו משתמשים במצלמה לסריקת ברקוד וצילום מוצרים",
+        "NSLocationWhenInUseUsageDescription": "אנו משתמשים במיקום שלך למציאת מבצעים בקרבתך",
+        "NSPhotoLibraryUsageDescription": "אנו משתמשים בגלריה להעלאת תמונות מוצרים"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#2563EB"
+      },
+      "package": "app.pricefighter",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA"
+      ]
+    },
+    "plugins": [
+      "expo-location",
+      "expo-camera",
+      "expo-barcode-scanner"
+    ],
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    }
+  }
+}
