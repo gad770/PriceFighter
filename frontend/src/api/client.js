@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 const API_BASE_URL = __DEV__
   ? 'http://localhost:3000'
-  : 'https://tropics-fritter-unread.ngrok-free.dev';
+  : 'https://pricefighter-api.onrender.com';
 
 // Web-compatible storage
 const storage = {
@@ -45,7 +45,6 @@ async function request(path, options = {}) {
 
   const headers = {
     'Content-Type': 'application/json',
-    'ngrok-skip-browser-warning': 'true',
     ...options.headers,
   };
 

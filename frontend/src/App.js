@@ -2,7 +2,7 @@ import React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
 import { Provider as PaperProvider } from 'react-native-paper';
-import { View, Text, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, ActivityIndicator, Platform, TouchableOpacity, StyleSheet } from 'react-native';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LocationProvider } from './context/LocationContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -47,6 +47,36 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+const DB_CREATED_DATE = new Date('2026-08-05');
+const DB_EXPIRY_DAYS = 90;
+const REMINDER_DAYS_BEFORE = 7;
+
+function DbExpiryBanner() {
+  const [dismissed, setDismissed] = React.useState(false);
+  if (dismissed) return null;
+
+  const now = new Date();
+  const expiryDate = new Date(DB_CREATED_DATE);
+  expiryDate.setDate(expiryDate.getDate() + DB_EXPIRY_DAYS);
+  const reminderDate = new Date(expiryDate);
+  reminderDate.setDate(reminderDate.getDate() - REMINDER_DAYS_BEFORE);
+
+  if (now < reminderDate || now > expiryDate) return null;
+
+  const daysLeft = Math.ceil((expiryDate - now) / (1000 * 60 * 60 * 24));
+
+  return (
+    <View style={styles.banner}>
+      <Text style={styles.bannerText}>
+        אזהרה: מסד הנתונים יפוג בעוד {daysLeft} ימים! יש לשדרג את Render למנוע מחיקת נתונים.
+      </Text>
+      <TouchableOpacity onPress={() => setDismissed(true)}>
+        <Text style={styles.bannerClose}>X</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
 function RootNavigator() {
   const { user, loading } = useAuth();
 
@@ -57,7 +87,12 @@ function RootNavigator() {
     );
   }
 
-  return user ? <AppNavigator /> : <AuthNavigator />;
+  return (
+    <>
+      <DbExpiryBanner />
+      {user ? <AppNavigator /> : <AuthNavigator />}
+    </>
+  );
 }
 
 export default function App() {
@@ -81,3 +116,26 @@ export default function App() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  banner: {
+    backgroundColor: '#dc2626',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bannerText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: 'bold',
+    flex: 1,
+  },
+  bannerClose: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: 'bold',
+    paddingHorizontal: 8,
+  },
+});
